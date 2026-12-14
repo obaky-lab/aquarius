@@ -557,7 +557,7 @@ if(!pressed&&rubberArmed){
 const omega=clamp((angle-priorAngle)/d,-19,19)
 const kick=(omega-spin)*Math.min(1,32*d)
 spin+=kick
-freeSpan(Math.atan2((1.16/1.32)*(viewing?wide:1)*Math.sin(angle),(viewing?tall:1)*Math.cos(angle)))
+freeSpan(waterTilt())
 for(let i=0;i<=100;i++){
  const x=(i-50)/50
  const wall=(kick*16+clamp(handA,-110,110)*d*8)*x*Math.exp(-((1-Math.abs(x))**2)/.017)
@@ -721,6 +721,10 @@ function badge(){
 }
 // Integrate the air pocket in vertical strips through the rotated tank.
 const roof=new Float64Array(256),floorY=new Float64Array(256),waves=new Float64Array(256)
+function waterTilt(){
+ return Math.atan2((1.16/1.32)*(viewing?wide:1)*Math.sin(angle),(viewing?tall:1)*Math.cos(angle))
+}
+function waveLimit(){return game===10&&boss.wreck?24+36*Math.min(1,surge):24}
 function waterLine(a,crest){
  const cs=Math.cos(a),sn=Math.sin(a)
  roof.fill(Infinity);floorY.fill(-Infinity)
@@ -804,9 +808,9 @@ c.save();c.beginPath();c.roundRect(356,118,815,520,29);c.clip();c.clearRect(350,
 if(game===10){roomMap();c.save();c.translate(356,118);abyss(true);c.restore()}
 // Air pocket follows gravity. A damped surface mode trails the case.
 c.save()
-const waterAngle=Math.atan2((1.16/1.32)*W*Math.sin(angle),T*Math.cos(angle))
+const waterAngle=waterTilt()
 c.translate(764,378);c.rotate(-waterAngle)
-const normalLine=waterLine(waterAngle,game===10&&boss.wreck?24+36*Math.min(1,surge):24)
+const normalLine=waterLine(waterAngle,waveLimit())
 const surface=openingAt===null?normalLine:x=>268+(normalLine(x)-268)*fill+flow*Math.exp(-Math.abs(x+254)/220)*(7*Math.cos(Math.abs(x+254)*.06-pourTime*16)+3*Math.sin(x*.11+pourTime*24))
 function path(offset){
 c.beginPath();for(let x=-510;x<=510;x+=4)c.lineTo(x,surface(x)+offset)}
@@ -1165,7 +1169,10 @@ function boundary(a,p){
  const [x,y,z]=p,X=a.x+x,Y=a.y+y,Z=a.z+z,r=a.r
  if(X<369+r)contact(a,null,x,y,z,X-369,0,0,r)
  if(X>1161-r)contact(a,null,x,y,z,X-1161,0,0,r)
- if(Y<166+r)contact(a,null,x,y,z,0,Y-166,0,r)
+ if(Y<166+r){
+  if(ball){a.y=166+r;if(a.v<0)a.v*=-.16}
+  else contact(a,null,x,y,z,0,Math.max(.001,Y-166),0,r)
+ }
  if(Math.abs(Z)>HALF-r)contact(a,null,x,y,z,0,0,Z-Math.sign(Z)*HALF,r)
  let k=X<455?0:1,l=floor[k],h=floor[k+1],s=(h[1]-l[1])/(h[0]-l[0])
  let height=l[1]+s*(X-l[0])-Y
@@ -1231,6 +1238,28 @@ function opening(a,x){
  let h=a.y-((x-a.x)*a.nx-a.z*a.nz)/a.ny
  return (x-a.x)**2+(h-a.y)**2+a.z*a.z<(R-T)**2?h:null
 }
+// Test the visible upper arc against the very same wave field used by draw().
+function waterContact(a,line,cs,sn){
+ const X=a.x-764,Y=a.y+.21*a.z-378
+ const x=X*cs-Y*sn,y=X*sn+Y*cs
+ if(y>0)return
+ let depth=line(x)+a.r+2-y
+ if(depth < -80)return
+ for(let k=1;k<=5;k++){
+  const dx=a.r*k*.2
+  depth=Math.max(depth,Math.max(line(x-dx),line(x+dx))+Math.sqrt(Math.max(0,a.r*a.r-dx*dx))+2-y)
+ }
+ if(depth<=0)return
+ const dx=sn*depth,dy=cs*depth
+ a.x+=dx;a.y+=dy
+ if(a.held){
+  const owner=group.find(b=>b.grab?.a===a)
+  if(owner){owner.x+=dx;owner.y+=dy}
+  return
+ }
+ const vn=sn*a.u+cs*(a.v+.21*a.w)
+ if(vn<0){a.u-=sn*vn*1.12;a.v-=cs*vn*1.12}
+}
 function advance(d){
  elapsed+=d;if(game===10){swim(d);if(boss.lost)return}
  if(missedUntil&&elapsed>missedUntil){missedUntil=0;inkText(goal,games[7][1])}
@@ -1265,6 +1294,8 @@ function advance(d){
    rotateNormal(a,a.wx*d,a.wy*d,a.wz*d)
   }
  }
+ const tiltA=waterTilt(),cs=Math.cos(tiltA),sn=Math.sin(tiltA)
+ const line=ball?waterLine(tiltA,waveLimit()):null
  for(let iter=0;iter<5;iter++){
   for(let a of items){
    if(a.held||a.eaten)continue
@@ -1282,6 +1313,24 @@ function advance(d){
    }
   }
   for(let i=0;i<items.length;i++)for(let j=0;j<i;j++)if(!items[i].held&&!items[j].held)pair(items[i],items[j])
+  if(line){
+   for(const a of items)waterContact(a,line,cs,sn)
+   if(iter===4&&items.length>1){
+    for(let pass=0;pass<12;pass++){
+     let changed=false
+     for(let i=0;i<items.length;i++)for(let j=0;j<i;j++){
+      const a=items[i],b=items[j]
+      if(a.held||b.held)continue
+      const dx=a.x-b.x,dy=a.y-b.y+.21*(a.z-b.z)
+      if(dx*dx+dy*dy<(a.r+b.r-.05)**2){
+       separateProjected(a,b,a.r+b.r);changed=true
+      }
+     }
+     if(!changed)break
+     for(const a of items)waterContact(a,line,cs,sn)
+    }
+   }
+  }
  }
  for(let a of items){
   if(game===5){
@@ -3154,6 +3203,19 @@ function lanternFish(b,w,h){
  pivot(tail,407,222,.38*Math.sin(t*1.45),.87+.14*Math.cos(t*2.9),1,.15*Math.sin(t*1.45-.7))
  pivot(back,303,134,.065*Math.sin(t-.7),1,1+.18*Math.cos(t-.4))
  c.drawImage(body,0,0)
+ // The eye is on the rigid cheek plate, separate from the angler's lure.
+ if(b.grab){
+  const t=b.grab.t,flash=Math.exp(-8*t),pulse=.5+.5*Math.sin(13*t)
+  c.save();c.translate(175,175)
+  c.globalAlpha*=.85+.15*pulse
+  const r=52+24*flash+8*pulse,light=c.createRadialGradient(0,0,0,0,0,r)
+  light.addColorStop(0,'#fffbe2');light.addColorStop(.11,'#fff2a2')
+  light.addColorStop(.24,'#ff2400');light.addColorStop(.4,'#ff1300ba');light.addColorStop(1,'#ff240000')
+  c.fillStyle=light;c.fillRect(-r,-r,2*r,2*r)
+  c.globalCompositeOperation='lighter';c.fillStyle='rgba(255,82,28,'+(.28+.4*flash)+')'
+  c.beginPath();c.ellipse(0,0,r*1.35,2.6+flash*2,0,0,2*pi);c.fill()
+  c.restore()
+ }
  pivot(fin,284,264,.52*Math.sin(t),.81+.19*Math.cos(t-.6),.83+.18*Math.cos(t),.16*Math.sin(t-.85))
  c.restore()
 }
