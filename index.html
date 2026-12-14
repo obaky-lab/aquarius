@@ -1132,21 +1132,25 @@ function contact(a,b,x,y,z,dx,dy,dz,r,e=.23,wall=0){
  apply(a,1,ax,ay,az);if(b)apply(b,-1,bx,by,bz)
  return true
 }
-function pair(a,b){
+function separateProjected(a,b,diameter){
  const X=a.x-b.x,Y=a.y-b.y,Z=a.z-b.z
- // Number targets and bosses share the projected play plane with their balls.
- if(game===7||game===10){
-  const y=Y+.21*Z,d=Math.hypot(X,y),gap=a.r+b.r-d
-  if(gap<=0)return
-  const nx=d>1e-6?X/d:Math.sign(a.id-b.id)||1,ny=d>1e-6?y/d:0
-  const closing=(b.u-a.u)*nx+(b.v-a.v+.21*(b.w-a.w))*ny
-  const impulse=Math.max(0,closing)*(closing>36?.615:.5)
-  a.x+=nx*gap*.5;a.y+=ny*gap*.5;b.x-=nx*gap*.5;b.y-=ny*gap*.5
-  a.u+=nx*impulse;a.v+=ny*impulse;b.u-=nx*impulse;b.v-=ny*impulse
-  return
- }
- if(X*X+Y*Y+Z*Z>(ball?(a.r+b.r)**2:104**2))return
- if(ball){contact(a,b,0,0,0,X,Y,Z,a.r+b.r);return}
+ // Resolve balls in the same projection as the renderer, including depth velocity.
+ const y=Y+.21*Z,d=Math.hypot(X,y),gap=diameter-d
+ if(gap<=0)return
+ const nx=d>1e-6?X/d:Math.sign(a.id-b.id)||1,ny=d>1e-6?y/d:0
+ const closing=(b.u-a.u)*nx+(b.v-a.v+.21*(b.w-a.w))*ny
+ const impulse=Math.max(0,closing)*(closing>36?.615:.5)
+ a.x+=nx*gap*.5;a.y+=ny*gap*.5;b.x-=nx*gap*.5;b.y-=ny*gap*.5
+ a.u+=nx*impulse;a.v+=ny*impulse;b.u-=nx*impulse;b.v-=ny*impulse
+}
+
+function pair(a,b){
+ if(ball)return separateProjected(a,b,a.r+b.r)
+ // Loose rings can pass in depth, but should not hide one another at rest.
+ // Keep the actual tube contacts and leave rings threaded on posts alone.
+ if(a.p==null&&b.p==null&&Math.abs(a.x-b.x)<2*T)separateProjected(a,b,2*T)
+ const X=a.x-b.x,Y=a.y-b.y,Z=a.z-b.z
+ if(X*X+Y*Y+Z*Z>104**2)return
  // Nearest point on the other circular centreline, not a filled disc.
  for(let i=0;i<N;i++){
   let p=a.samples[i],x=a.x+p[0]-b.x,y=a.y+p[1]-b.y,z=a.z+p[2]-b.z
