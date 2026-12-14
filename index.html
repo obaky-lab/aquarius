@@ -1134,8 +1134,8 @@ function contact(a,b,x,y,z,dx,dy,dz,r,e=.23,wall=0){
 }
 function pair(a,b){
  const X=a.x-b.x,Y=a.y-b.y,Z=a.z-b.z
- // Boss balls share the visible play plane, like the boss hulls.
- if(game===10){
+ // Number targets and bosses share the projected play plane with their balls.
+ if(game===7||game===10){
   const y=Y+.21*Z,d=Math.hypot(X,y),gap=a.r+b.r-d
   if(gap<=0)return
   const nx=d>1e-6?X/d:Math.sign(a.id-b.id)||1,ny=d>1e-6?y/d:0
