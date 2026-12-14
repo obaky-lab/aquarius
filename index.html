@@ -2397,6 +2397,24 @@ function fishStep(b,dt){
  }
  b.air=b.air.filter(p=>p.life>0&&p.y>164&&p.y<598&&p.x>385&&p.x<1145)
 }
+// Positions are local to the sprite or its animated head segment.
+function huntingLight(b,x,y,size){
+ if(!b.hp||b.dead||(!viewing&&boss.lost))return
+ const aiming=viewing?b.prey&&!b.prey.eaten&&!b.prey.held:b.state==='aim'||b.state==='chase'
+ if(!aiming&&!b.grab)return
+ const flash=b.grab?Math.exp(-8*b.grab.t):0
+ const pulse=.5+.5*Math.sin(13*b.phase)
+ const r=size*(1+.36*flash+.13*pulse)
+ c.save();c.translate(x,y);c.shadowBlur=0;c.shadowOffsetY=0
+ c.globalAlpha*=.89+.11*pulse
+ const light=c.createRadialGradient(0,0,0,0,0,r)
+ light.addColorStop(0,'#fffbe2');light.addColorStop(.095,'#fff2a2')
+ light.addColorStop(.23,'#ff2400');light.addColorStop(.42,'#ff1300ba');light.addColorStop(1,'#ff240000')
+ c.fillStyle=light;c.fillRect(-r,-r,2*r,2*r)
+ c.globalCompositeOperation='lighter';c.fillStyle='rgba(255,82,28,'+(.32+.38*flash)+')'
+ c.beginPath();c.ellipse(0,0,r*1.35,size*(.05+.04*flash),0,0,2*pi);c.fill()
+ c.restore()
+}
 function drawSteel(b){
  c.save();if(!viewing){c.beginPath();c.roundRect(356,118,815,520,29);c.clip()}
  for(let p of b.air){
@@ -2426,8 +2444,9 @@ function drawSteel(b){
   }
   c.globalAlpha=Math.max(0,1-b.dead*.78)
   let glow=c.createRadialGradient(-124,-5,2,-124,-5,25)
-  glow.addColorStop(0,'#fffddb');glow.addColorStop(.32,b.jaw>.45?'#ff3100ff':'#ff9a00bc');glow.addColorStop(1,'#ff750000')
+  glow.addColorStop(0,'#fffddb');glow.addColorStop(.32,'#ff9a00bc');glow.addColorStop(1,'#ff750000')
   c.fillStyle=glow;c.fillRect(-150,-31,52,52)
+  huntingLight(b,-124,-5,34)
   if(b.hit>.16){c.globalCompositeOperation='screen';c.globalAlpha=(b.hit-.16)*4;fishBody(b)}
   c.restore()
  }
@@ -2793,7 +2812,7 @@ function drawFish(capture=false){
    }
    c.restore()
   }else c.drawImage(ocean,x,y,w,h,-W/2,-H/2,W,H)
-  if(b.type===1)finStroke(b)
+  if(b.type===1){finStroke(b);huntingLight(b,-117,3,23)}
   if(b.hit>.12){
    c.globalCompositeOperation='screen';c.globalAlpha=.6
    c.fillStyle='#ffe49a';c.beginPath();c.ellipse(0,b.type===1?25:-12,24,17,0,0,7);c.fill()
@@ -2961,6 +2980,7 @@ function drawOctopus(b){
  c.save();c.translate(-2,-58);c.scale(1+.025*Math.sin(b.phase*6),1-.04*Math.sin(b.phase*6))
  c.beginPath();c.ellipse(0,0,41,46,0,0,7);c.ellipse(0,29,30,22,0,0,7);c.clip()
  c.drawImage(ocean,636,4,615,552,-117,-48,238,212)
+ huntingLight(b,-21,32,17);huntingLight(b,21,32,17)
  if(b.hit>.12){c.fillStyle='#fff7';c.fillRect(-50,-50,100,110)}
  c.restore()
  let r=6+16*easeArm(((b.grab?.t||0)-.63)/.55)
@@ -3001,6 +3021,7 @@ function drawCrab(b){
  walkLegs(b)
  c.save();c.clip(body);{c.beginPath();c.ellipse(0,-13,72,46,0,0,2*pi);c.clip()}
  c.drawImage(ocean,620,625,633,590,-117,-108,234,216);c.restore()
+ huntingLight(b,-24,-52,17);huntingLight(b,22,-52,17)
  for(let side of [-1,1]){
   let p=clawPose(b,side)
   c.save();c.scale(side,1)
@@ -3017,6 +3038,7 @@ function drawMedusa(b){
   let x=t*t*25*Math.sin(beat-7*t)
   c.drawImage(ocean,52,558+i*13.9,542,14,x-w/2,y,w,4.7*(1+contraction*.65)+.6)
  }
+ huntingLight(b,-3,-39*(1+contraction*.65),29)
 }
 
 
@@ -3203,19 +3225,7 @@ function lanternFish(b,w,h){
  pivot(tail,407,222,.38*Math.sin(t*1.45),.87+.14*Math.cos(t*2.9),1,.15*Math.sin(t*1.45-.7))
  pivot(back,303,134,.065*Math.sin(t-.7),1,1+.18*Math.cos(t-.4))
  c.drawImage(body,0,0)
- // The eye is on the rigid cheek plate, separate from the angler's lure.
- if(b.grab){
-  const t=b.grab.t,flash=Math.exp(-8*t),pulse=.5+.5*Math.sin(13*t)
-  c.save();c.translate(175,175)
-  c.globalAlpha*=.85+.15*pulse
-  const r=52+24*flash+8*pulse,light=c.createRadialGradient(0,0,0,0,0,r)
-  light.addColorStop(0,'#fffbe2');light.addColorStop(.11,'#fff2a2')
-  light.addColorStop(.24,'#ff2400');light.addColorStop(.4,'#ff1300ba');light.addColorStop(1,'#ff240000')
-  c.fillStyle=light;c.fillRect(-r,-r,2*r,2*r)
-  c.globalCompositeOperation='lighter';c.fillStyle='rgba(255,82,28,'+(.28+.4*flash)+')'
-  c.beginPath();c.ellipse(0,0,r*1.35,2.6+flash*2,0,0,2*pi);c.fill()
-  c.restore()
- }
+ huntingLight(b,175,175,52)
  pivot(fin,284,264,.52*Math.sin(t),.81+.19*Math.cos(t-.6),.83+.18*Math.cos(t),.16*Math.sin(t-.85))
  c.restore()
 }
@@ -3249,16 +3259,22 @@ function drawDeep(b){
  if(i===4)lanternFish(b,w,h)
  else for(let k=0;k<48;k++){
   const u=k/48
-  const wave=[
-   62*Math.pow(Math.abs(u*2-1),1.6)*Math.sin(.57*b.tail-5.1*Math.abs(u-.5)),
-   22*easeArm((u-.42)*2)*Math.sin(6*t-6*u),
-   36*easeArm((u-.55)*2)*Math.sin(b.tail-6*u),
-   19*easeArm((.48-u)*2)*Math.sin(5*t+9*u),
-
-  ][i]
+  const wave=deepOffset(u)
   let x=(i%3)*512+4,y=Math.floor(i/3)*512+4
   if(horizontal)c.drawImage(deepAtlas,x,y+504*u,504,10.5,-w/2+wave,(u-.5)*h,w,h/48+.45)
   else c.drawImage(deepAtlas,x+504*u,y,10.5,504,(u-.5)*w,-h/2+wave,w/48+.45,h)
+ }
+ if(i===0){
+  for(const x of [-23,27])huntingLight(b,x,55+deepOffset(Math.floor((x/w+.5)*48)/48),20)
+ }
+ if(i===1)huntingLight(b,-32,-77,17)
+ if(i===2)huntingLight(b,-65,4,19)
+ if(i===3)huntingLight(b,7,-16,21)
+ function deepOffset(u){
+  if(i===0)return 62*Math.pow(Math.abs(u*2-1),1.6)*Math.sin(.57*b.tail-5.1*Math.abs(u-.5))
+  if(i===1)return 22*easeArm((u-.42)*2)*Math.sin(6*t-6*u)
+  if(i===2)return 36*easeArm((u-.55)*2)*Math.sin(b.tail-6*u)
+  return 19*easeArm((.48-u)*2)*Math.sin(5*t+9*u)
  }
  if(i===4||i===0){
   const x=i===4?-114:0,y=i===4?-56:12,r=40+13*Math.sin(6*t)
